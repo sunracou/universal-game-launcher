@@ -1,3 +1,32 @@
+UNIVERSAL GAME LAUNCHER
+
+1.9.6
+
+Rename the application to Universal Game Launcher
+Updated config and save folder name to ugl
+New path are 
+"~/.config/ugl/"
+"~/.share/ugl/"
+
+
+1.9.5
+
+Added an “Options” menu that allows you to set the default zoom level for game covers (75% - 100% - 125%); set a custom default command to launch games; and set the default path for the Wine Prefix.
+
+
+1.9.4
+
+Add a field named “Debug mode” to the GameDialog with a checkbox; if checked, the game is launched (run) in the terminal
+The “Description” field has been renamed to ‘Comment’
+
+
+1.9.3
+
+Fixed the default view zoom level (default value: 0, “small”)
+The “Wine Cfg” and “Wine Tricks” buttons have been renamed
+The display zoom levels have been renamed (75% - 100% - 125%)
+
+
 1.9.2
 
 Replace the “Wine Tools” button with an icon

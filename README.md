@@ -1,22 +1,27 @@
-# Game Launcher
+# Universal Game Launcher
 
-A launcher with a simple graphical interface that lets you organize your Windows and Linux games into a graphical library with customizable game covers and launch them using the corresponding Wine configuration. Game shortcuts are fully customizable. Includes a “Wine Tools” menu that provides quick access to several Wine tools.
+A simple GTK3 launcher that lets you organize your Windows and Linux games into a graphical library and launch them using the corresponding Wine configurations.
 
-Supported systems :
-- Debian 11 / 12 / 13
-- Ubuntu 22.04 / 24.04 / 26.04
+# Copyright (C) 2026
 
-## Install
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or any later version.
 
-Check dependencies
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+## Dependencies
+
 ```bash
 sudo apt update
 sudo apt install python3 python3-gi gir1.2-gtk-3.0
 ```
 
-From the installation folder
+## Install
+
 ```bash
-cd game-launcher
+tar -xvf universal-game-launcher_linux_1.9.6-en.tar.gz
+cd universal-game-launcher_linux_1.9.6-en
 chmod +x install.sh
 ./install.sh
 ```
@@ -24,16 +29,18 @@ chmod +x install.sh
 ## Launch
 
 ```bash
-game-launcher
+~/.local/share/ugl/ugl
 ```
 
-The data is stored in `~/.config/game-launcher/games.json`
+The data are saved in `~/.config/ugl/games.json`
+The settings are stored in `~/.config/ugl/settings.json`
 
 
-## Copyright (C) 2026
+## Uninstall
 
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or any later version.
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+```bash
+tar -xvf universal-game-launcher_linux_1.9.6-en.tar.gz
+cd universal-game-launcher_linux_1.9.6-en
+chmod +x uninstall.sh
+./uninstall.sh
+```

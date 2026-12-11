@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 #
-# Game Launcher
+# Universal Game Launcher
+# Version 1.9.6 beta
 #
 # Copyright (C) 2026
 #
@@ -17,15 +18,39 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-import gi, os, json, subprocess, shlex, uuid
+import gi, os, json, subprocess, shlex, uuid, shutil
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, Gio, GLib, GdkPixbuf
 
-APP_DIR=os.path.expanduser("~/.config/game-launcher")
+APP_DIR=os.path.expanduser("~/.config/ugl")
 DATA_FILE=os.path.join(APP_DIR,"games.json")
 os.makedirs(APP_DIR, exist_ok=True)
 
 DEFAULT_CMD='sh -c "cd ~/.wine/drive_c/GAMEFOLDER && wine GAME.exe"'
+
+# Terminal emulators supported for "Debug mode": (executable, arguments placed before the command)
+TERMINALS=[
+    ("gnome-terminal",["--"]),
+    ("konsole",["-e"]),
+    ("xfce4-terminal",["-x"]),
+    ("mate-terminal",["-x"]),
+    ("lxterminal",["-e"]),
+    ("terminator",["-x"]),
+    ("kitty",[]),
+    ("alacritty",["-e"]),
+    ("xterm",["-e"]),
+    ("x-terminal-emulator",["-e"]),
+]
+
+def terminal_command(cmd, prefix=""):
+    """Build the argv that runs `cmd` inside the first available terminal emulator."""
+    script=""
+    if prefix: script+="export WINEPREFIX=%s\n" % shlex.quote(os.path.expanduser(prefix))
+    script+=cmd+'\nstatus=$?\necho\necho "[Process exited with code $status]"\nread -n 1 -s -r -p "Press any key to close..."'
+    for exe,args in TERMINALS:
+        path=shutil.which(exe)
+        if path: return [path]+args+["bash","-c",script]
+    return None
 
 def load_games():
     try:
@@ -35,13 +60,32 @@ def load_games():
 def save_games(games):
     with open(DATA_FILE,"w",encoding="utf-8") as f: json.dump(games,f,indent=2,ensure_ascii=False)
 
+# Application options (Tools > Options)
+SETTINGS_FILE=os.path.join(APP_DIR,"settings.json")
+ZOOM_LEVELS=["75%","100%","125%"]
+ZOOM_NAMES={"75%":"small","100%":"medium","125%":"large"}
+DEFAULT_SETTINGS={"zoom":"75%","command":DEFAULT_CMD,"prefix":"~/.wine"}
+
+def load_settings():
+    s=dict(DEFAULT_SETTINGS)
+    try:
+        with open(SETTINGS_FILE,"r",encoding="utf-8") as f: data=json.load(f)
+        if isinstance(data,dict):
+            s.update({k:v for k,v in data.items() if k in DEFAULT_SETTINGS and isinstance(v,str) and v.strip()})
+    except Exception: pass
+    if s["zoom"] not in ZOOM_LEVELS: s["zoom"]=DEFAULT_SETTINGS["zoom"]
+    return s
+
+def save_settings(settings):
+    with open(SETTINGS_FILE,"w",encoding="utf-8") as f: json.dump(settings,f,indent=2,ensure_ascii=False)
+
 class GameDialog(Gtk.Dialog):
     def __init__(self,parent,game=None):
         super().__init__(title="Game", transient_for=parent, flags=0)
         self.add_buttons(Gtk.STOCK_CANCEL,Gtk.ResponseType.CANCEL,Gtk.STOCK_OK,Gtk.ResponseType.OK)
         box=self.get_content_area(); grid=Gtk.Grid(column_spacing=8,row_spacing=8,margin=12); box.add(grid)
         self.entries={}
-        fields=[("name","Name"),("type","Type"),("cover","Cover image"),("command","Command"),("prefix","Wine prefix"),("description","Description")]
+        fields=[("name","Name"),("type","Type"),("cover","Cover image"),("command","Command"),("prefix","Wine prefix"),("comment","Comment")]
         for i,(key,label) in enumerate(fields):
             grid.attach(Gtk.Label(label=label,xalign=0),0,i,1,1)
             if key == "cover":
@@ -65,11 +109,17 @@ class GameDialog(Gtk.Dialog):
             else:
                 e=Gtk.Entry(); e.set_hexpand(True); grid.attach(e,1,i,1,1)
             self.entries[key]=e
+        grid.attach(Gtk.Label(label="Debug mode",xalign=0),0,len(fields),1,1)
+        self.debug_check=Gtk.CheckButton(label="Run in a terminal emulator")
+        self.debug_check.set_tooltip_text("Run the command in a terminal window to see its output")
+        grid.attach(self.debug_check,1,len(fields),1,1)
         if game:
             for k,e in self.entries.items(): e.set_text(game.get(k,""))
+            self.debug_check.set_active(bool(game.get("debug",False)))
         else:
-            self.entries["command"].set_text(DEFAULT_CMD)
-            self.entries["prefix"].set_text(os.path.expanduser("~/.wine"))
+            s=getattr(parent,"settings",DEFAULT_SETTINGS)
+            self.entries["command"].set_text(s["command"])
+            self.entries["prefix"].set_text(os.path.expanduser(s["prefix"]))
         self.show_all()
     def choose_cover(self, button, entry):
         dialog=Gtk.FileChooserDialog(
@@ -104,26 +154,90 @@ class GameDialog(Gtk.Dialog):
         dialog.destroy()
 
     def get_game(self):
-        return {k:e.get_text().strip() for k,e in self.entries.items()}
+        g={k:e.get_text().strip() for k,e in self.entries.items()}
+        g["debug"]=self.debug_check.get_active()
+        return g
+
+# Options
+class OptionsDialog(Gtk.Dialog):
+    def __init__(self,parent,settings):
+        super().__init__(title="Options",transient_for=parent,flags=0)
+        self.add_buttons(Gtk.STOCK_CANCEL,Gtk.ResponseType.CANCEL,Gtk.STOCK_OK,Gtk.ResponseType.OK)
+        box=self.get_content_area(); grid=Gtk.Grid(column_spacing=8,row_spacing=8,margin=12); box.add(grid)
+
+        grid.attach(Gtk.Label(label="Default cover zoom",xalign=0),0,0,1,1)
+        self.zoom_combo=Gtk.ComboBoxText()
+        for z in ZOOM_LEVELS: self.zoom_combo.append_text(z)
+        self.zoom_combo.set_active(ZOOM_LEVELS.index(settings.get("zoom",DEFAULT_SETTINGS["zoom"])))
+        self.zoom_combo.set_tooltip_text("Cover size used when the launcher starts")
+        grid.attach(self.zoom_combo,1,0,1,1)
+
+        grid.attach(Gtk.Label(label="Default launch command",xalign=0),0,1,1,1)
+        self.cmd_entry=Gtk.Entry(); self.cmd_entry.set_hexpand(True); self.cmd_entry.set_width_chars(50)
+        self.cmd_entry.set_text(settings.get("command",DEFAULT_SETTINGS["command"]))
+        self.cmd_entry.set_tooltip_text("Pre-filled when adding a game, and used for games that have no command")
+        grid.attach(self.cmd_entry,1,1,1,1)
+
+        grid.attach(Gtk.Label(label="Default Wine prefix",xalign=0),0,2,1,1)
+        row=Gtk.Box(spacing=6)
+        self.prefix_entry=Gtk.Entry(); self.prefix_entry.set_hexpand(True)
+        self.prefix_entry.set_text(settings.get("prefix",DEFAULT_SETTINGS["prefix"]))
+        self.prefix_entry.set_tooltip_text("Pre-filled when adding a game, and used for games that have no Wine prefix")
+        row.pack_start(self.prefix_entry,True,True,0)
+        browse=Gtk.Button(label="Browse…")
+        browse.set_tooltip_text("Choose the default Wine prefix folder")
+        browse.connect("clicked",self.choose_prefix)
+        row.pack_start(browse,False,False,0)
+        grid.attach(row,1,2,1,1)
+
+        hint=Gtk.Label(xalign=0)
+        hint.set_markup("<small>These defaults apply to new games and to games with an empty command or prefix.</small>")
+        grid.attach(hint,0,3,2,1)
+        self.show_all()
+    def choose_prefix(self,button):
+        dialog=Gtk.FileChooserDialog(
+            title="Select the default Wine prefix",
+            parent=self,
+            action=Gtk.FileChooserAction.SELECT_FOLDER,
+            buttons=(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        )
+        dialog.set_local_only(True)
+        current=os.path.expanduser(self.prefix_entry.get_text().strip())
+        if current and os.path.isdir(current): dialog.set_filename(current)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.prefix_entry.set_text(dialog.get_filename())
+        dialog.destroy()
+    def get_settings(self):
+        return {
+            "zoom":self.zoom_combo.get_active_text() or DEFAULT_SETTINGS["zoom"],
+            "command":self.cmd_entry.get_text().strip() or DEFAULT_SETTINGS["command"],
+            "prefix":self.prefix_entry.get_text().strip() or DEFAULT_SETTINGS["prefix"],
+        }
 
 # Tools
 class SettingsDialog(Gtk.Dialog):
     def __init__(self,parent):
         super().__init__(title="Tools",transient_for=parent,flags=0)
+        self.main_window=parent
         box=self.get_content_area(); box.set_margin_top(12); box.set_margin_bottom(12)
-        tools=[("winecfg","winecfg"),("winetricks","winetricks"),("Wine Uninstaller","wine uninstaller"),("Registry","wine regedit"),("File Explorer","wine explorer"),("Task Manager","wine taskmgr"),("Screen Recorder","simplescreenrecorder --logfile")]
+        tools=[("Wine cfg","winecfg"),("Wine Tricks","winetricks"),("Wine Uninstaller","wine uninstaller"),("Registry","wine regedit"),("File Explorer","wine explorer"),("Task Manager","wine taskmgr"),("Screen Recorder","simplescreenrecorder --logfile")]
         for label,cmd in tools:
             b=Gtk.Button(label=label); b.set_margin_start(12); b.set_margin_end(12); b.connect("clicked",self.run_tool,cmd); box.pack_start(b,False,False,3)
+        box.pack_start(Gtk.Separator(),False,False,6)
+        opt=Gtk.Button(label="Options"); opt.set_margin_start(12); opt.set_margin_end(12); opt.connect("clicked",self.open_options); box.pack_start(opt,False,False,3)
         self.show_all()
     def run_tool(self,button,cmd):
         try: subprocess.Popen(shlex.split(cmd), start_new_session=True)
         except Exception as e: self.parent_message(str(e))
+    def open_options(self,button):
+        self.main_window.open_options(self)
     def parent_message(self,msg): pass
 
 class MainWindow(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Game Launcher 1.9.2",default_width=900,default_height=600)
-        self.games=load_games(); self.sort_key="name"; self.view_mode="grid"; self.zoom="small"
+        super().__init__(title="Universal Game Launcher",default_width=900,default_height=600)
+        self.games=load_games(); self.sort_key="name"; self.view_mode="grid"
+        self.settings=load_settings(); self.zoom=ZOOM_NAMES[self.settings["zoom"]]
         self.connect("destroy",Gtk.main_quit)
         root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6); self.add(root)
         toolbar=Gtk.Box(spacing=6); toolbar.set_margin_start(8); toolbar.set_margin_end(8)
@@ -135,8 +249,8 @@ class MainWindow(Gtk.Window):
         self.view_list=Gtk.Button(); self.view_list.set_image(Gtk.Image.new_from_icon_name("view-list",Gtk.IconSize.BUTTON)); self.view_list.set_tooltip_text("List view"); self.view_list.connect("clicked",lambda *_:self.set_view("list")); toolbar.pack_end(self.view_list,False,False,0)
         self.view_grid=Gtk.Button(); self.view_grid.set_image(Gtk.Image.new_from_icon_name("view-grid",Gtk.IconSize.BUTTON)); self.view_grid.set_tooltip_text("Grid view"); self.view_grid.connect("clicked",lambda *_:self.set_view("grid")); toolbar.pack_end(self.view_grid,False,False,0)
         self.zoom_combo=Gtk.ComboBoxText()
-        for x in ["Small size","Medium size","Large size"]: self.zoom_combo.append_text(x)
-        self.zoom_combo.set_active(1); self.zoom_combo.set_tooltip_text("Item size"); self.zoom_combo.connect("changed",self.change_zoom); toolbar.pack_end(self.zoom_combo,False,False,0)
+        for x in ["75%","100%","125%"]: self.zoom_combo.append_text(x)
+        self.zoom_combo.set_active(ZOOM_LEVELS.index(self.settings["zoom"])); self.zoom_combo.set_tooltip_text("Item size"); self.zoom_combo.connect("changed",self.change_zoom); toolbar.pack_end(self.zoom_combo,False,False,0)
         self.search=Gtk.SearchEntry(); self.search.set_placeholder_text("Search…"); self.search.connect("search-changed",lambda *_:self.refresh()); toolbar.pack_end(self.search,False,False,0)
         self.combo=Gtk.ComboBoxText()
         self.combo.append_text("A–Z")
@@ -164,8 +278,18 @@ class MainWindow(Gtk.Window):
     def set_view(self, mode):
         self.view_mode=mode; self.stack.set_visible_child_name(mode); self.refresh()
     def change_zoom(self, combo):
-        self.zoom={"Small size":"small","Medium size":"medium","Large size":"large"}[combo.get_active_text()]
+        self.zoom=ZOOM_NAMES[combo.get_active_text()]
         self.refresh()
+    def open_options(self, parent=None):
+        d=OptionsDialog(parent or self,self.settings)
+        if d.run()==Gtk.ResponseType.OK:
+            self.settings=d.get_settings()
+            try: save_settings(self.settings)
+            except Exception as e:
+                md=Gtk.MessageDialog(d,0,Gtk.MessageType.ERROR,Gtk.ButtonsType.OK,str(e)); md.run(); md.destroy()
+            # Apply the chosen zoom right away (triggers a refresh if it changed)
+            self.zoom_combo.set_active(ZOOM_LEVELS.index(self.settings["zoom"]))
+        d.destroy()
     def sizes(self):
         return {"small":(90,130),"medium":(120,175),"large":(160,230)}[self.zoom]
     def load_cover(self, path, size):
@@ -215,7 +339,7 @@ class MainWindow(Gtk.Window):
                 info.pack_start(Gtk.Label(label=g.get("name","Untitled"),xalign=0),False,False,0)
                 info.pack_start(Gtk.Label(label=g.get("type",""),xalign=0),False,False,0)
 
-                desc=Gtk.Label(label=g.get("description",""),xalign=0)
+                desc=Gtk.Label(label=g.get("comment",""),xalign=0)
                 desc.set_line_wrap(True)
                 desc.set_max_width_chars(60)
                 desc.set_valign(Gtk.Align.START)
@@ -302,10 +426,17 @@ class MainWindow(Gtk.Window):
             save_games(self.games)
             self.refresh()
     def launch(self,button,g):
-        cmd=g.get("command",DEFAULT_CMD)
+        cmd=g.get("command") or self.settings["command"]
+        prefix=g.get("prefix") or self.settings["prefix"]
         env=os.environ.copy()
-        if g.get("prefix"): env["WINEPREFIX"]=os.path.expanduser(g["prefix"])
-        try: subprocess.Popen(cmd,shell=True,env=env,start_new_session=True)
+        if prefix: env["WINEPREFIX"]=os.path.expanduser(prefix)
+        try:
+            if g.get("debug"):
+                argv=terminal_command(cmd,prefix)
+                if not argv: raise RuntimeError("No supported terminal emulator found (tried: %s)." % ", ".join(t[0] for t in TERMINALS))
+                subprocess.Popen(argv,env=env,start_new_session=True)
+            else:
+                subprocess.Popen(cmd,shell=True,env=env,start_new_session=True)
         except Exception as e:
             md=Gtk.MessageDialog(self,0,Gtk.MessageType.ERROR,Gtk.ButtonsType.OK,str(e)); md.run(); md.destroy()
 

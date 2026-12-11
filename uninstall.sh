@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-APP_DIR="$HOME/.local/share/game-launcher"
-BIN_FILE="$HOME/.local/bin/game-launcher"
-DESKTOP_FILE="$HOME/.local/share/applications/game-launcher.desktop"
-ICON_FILE="$HOME/.local/share/icons/hicolor/256x256/apps/game-launcher.png"
-CONFIG_DIR="$HOME/.config/game-launcher"
+APP_DIR="$HOME/.local/share/ugl"
+BIN_FILE="$HOME/.local/share/ugl/ugl"
+DESKTOP_FILE="$HOME/.local/share/applications/ugl.desktop"
+ICON_FILE="$HOME/.local/share/icons/hicolor/256x256/apps/ugl_icon_256.png"
+CONFIG_DIR="$HOME/.config/ugl"
 
-printf '%s\n' '=== Uninstalling Game Launcher ==='
+printf '%s\n' '=== Uninstalling Universal Game Launcher ==='
 printf '[1/3] Removing the launcher...\n'
 rm -f "$BIN_FILE"
 
