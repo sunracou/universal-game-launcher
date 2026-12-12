@@ -1,5 +1,11 @@
 UNIVERSAL GAME LAUNCHER
 
+1.9.9
+
+Replaced label "+ Add", "Modify" and "Remove" by icons.
+Added a field to set a default screen recorder.
+
+
 1.9.8
 
 Fix:419, 477, 484: DeprecationWarning: Gtk.Alignment.new is deprecated.

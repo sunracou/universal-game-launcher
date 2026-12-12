@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # Universal Game Launcher
-# Version 1.9.8
+# Version 1.9.9
 #
 # Copyright (C) 2026
 #
@@ -28,6 +28,15 @@ def _center_add(container, widget):
     widget.set_valign(Gtk.Align.CENTER)
     container.pack_start(widget, True, True, 0)
 
+def _icon_button(icon_names, tooltip, callback):
+    """Bouton ne contenant qu'une icône (première icône disponible dans le thème) + infobulle."""
+    theme=Gtk.IconTheme.get_default()
+    name=next((n for n in icon_names if theme.has_icon(n)), icon_names[-1])
+    b=Gtk.Button(); b.set_image(Gtk.Image.new_from_icon_name(name,Gtk.IconSize.BUTTON))
+    b.set_tooltip_text(tooltip); b.connect("clicked",callback)
+    return b
+
+
 APP_DIR=os.path.expanduser("~/.config/ugl")
 DATA_FILE=os.path.join(APP_DIR,"games.json")
 os.makedirs(APP_DIR, exist_ok=True)
@@ -49,7 +58,7 @@ def N_(s): return s    # marks a string for extraction; translate it later with 
 # About information (shown in Tools > Options > About)
 # NOTE: replace the URLs below with the real ones of your project.
 APP_NAME="Universal Game Launcher"
-APP_VERSION="1.9.8"
+APP_VERSION="1.9.9"
 APP_DESCRIPTION=N_("Universal Game Launcher for Linux is a free and open-source game library. "
                      "The launcher allows you to group your Windows and Linux games into a graphic library "
                      "and launch them with the associated Wine configurations.")
@@ -61,7 +70,7 @@ APP_SUPPORT_URL="https://www.linfire.fr/ugl/#troubleshooting"
 APP_UPDATE_URL="https://www.linfire.fr/ugl/version/latest.json"
 
 def parse_version(v):
-    """'1.9.8' -> (1, 9, 8) ; used to compare versions."""
+    """'1.9.9' -> (1, 9, 9) ; used to compare versions."""
     return tuple(int(x) for x in re.findall(r"\d+",str(v))[:4])
 
 def fetch_latest_version():
@@ -109,7 +118,8 @@ SETTINGS_FILE=os.path.join(APP_DIR,"settings.json")
 ZOOM_LEVELS=["75%","100%","125%"]
 SORT_KEYS=["name","type","id"]   # same order as the sort combo entries
 ZOOM_NAMES={"75%":"small","100%":"medium","125%":"large"}
-DEFAULT_SETTINGS={"zoom":"75%","command":DEFAULT_CMD,"prefix":"~/.wine"}
+DEFAULT_SCREEN_RECORDER="simplescreenrecorder"
+DEFAULT_SETTINGS={"zoom":"75%","command":DEFAULT_CMD,"prefix":"~/.wine","screen_recorder":DEFAULT_SCREEN_RECORDER}
 
 def load_settings():
     s=dict(DEFAULT_SETTINGS)
@@ -235,14 +245,20 @@ class OptionsDialog(Gtk.Dialog):
         row.pack_start(browse,False,False,0)
         grid.attach(row,1,2,1,1)
 
+        grid.attach(Gtk.Label(label=_("Default screen recorder"),xalign=0),0,3,1,1)
+        self.recorder_entry=Gtk.Entry(); self.recorder_entry.set_hexpand(True)
+        self.recorder_entry.set_text(settings.get("screen_recorder",DEFAULT_SETTINGS["screen_recorder"]))
+        self.recorder_entry.set_tooltip_text(_('Application started by the "Screen Recorder" button of the Tools window'))
+        grid.attach(self.recorder_entry,1,3,1,1)
+
         hint=Gtk.Label(xalign=0)
         hint.set_markup("<small>%s</small>" % GLib.markup_escape_text(_("These defaults apply to new games and to games with an empty command or prefix.")))
-        grid.attach(hint,0,3,2,1)
+        grid.attach(hint,0,4,2,1)
 
         # ---- About ----
         self._closed=False
         self.connect("destroy",lambda *_:setattr(self,"_closed",True))
-        grid.attach(Gtk.Separator(),0,4,2,1)
+        grid.attach(Gtk.Separator(),0,5,2,1)
         about=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
         title=Gtk.Label(xalign=0)
         title.set_markup("<b>%s</b>" % GLib.markup_escape_text(_("About")))
@@ -279,7 +295,7 @@ class OptionsDialog(Gtk.Dialog):
             links.pack_start(Gtk.LinkButton.new_with_label(url,label),False,False,0)
         links.set_halign(Gtk.Align.START)
         about.pack_start(links,False,False,0)
-        grid.attach(about,0,5,2,1)
+        grid.attach(about,0,6,2,1)
         self.show_all()
     def check_updates(self,button):
         button.set_sensitive(False); self.update_label.set_text(_("Checking…"))
@@ -316,6 +332,7 @@ class OptionsDialog(Gtk.Dialog):
             "zoom":self.zoom_combo.get_active_text() or DEFAULT_SETTINGS["zoom"],
             "command":self.cmd_entry.get_text().strip() or DEFAULT_SETTINGS["command"],
             "prefix":self.prefix_entry.get_text().strip() or DEFAULT_SETTINGS["prefix"],
+            "screen_recorder":self.recorder_entry.get_text().strip() or DEFAULT_SETTINGS["screen_recorder"],
         }
 
 # Tools
@@ -324,18 +341,28 @@ class SettingsDialog(Gtk.Dialog):
         super().__init__(title=_("Tools"),transient_for=parent,flags=0)
         self.main_window=parent
         box=self.get_content_area(); box.set_margin_top(12); box.set_margin_bottom(12)
-        tools=[("Wine cfg","winecfg"),("Wine Tricks","winetricks"),(_("Wine Uninstaller"),"wine uninstaller"),(_("Registry"),"wine regedit"),(_("File Explorer"),"wine explorer"),(_("Task Manager"),"wine taskmgr"),(_("Screen Recorder"),"simplescreenrecorder --logfile")]
+        tools=[("Wine cfg","winecfg"),("Wine Tricks","winetricks"),(_("Wine Uninstaller"),"wine uninstaller"),(_("Registry"),"wine regedit"),(_("File Explorer"),"wine explorer"),(_("Task Manager"),"wine taskmgr"),(_("Screen Recorder"),None)]   # None: command taken from Options > Default screen recorder
         for label,cmd in tools:
             b=Gtk.Button(label=label); b.set_margin_start(12); b.set_margin_end(12); b.connect("clicked",self.run_tool,cmd); box.pack_start(b,False,False,3)
         box.pack_start(Gtk.Separator(),False,False,6)
         opt=Gtk.Button(label=_("Options")); opt.set_margin_start(12); opt.set_margin_end(12); opt.connect("clicked",self.open_options); box.pack_start(opt,False,False,3)
         self.show_all()
     def run_tool(self,button,cmd):
-        try: subprocess.Popen(shlex.split(cmd), start_new_session=True)
+        try:
+            if cmd is None: cmd=self.screen_recorder_command()
+            subprocess.Popen(shlex.split(cmd), start_new_session=True)
         except Exception as e: self.parent_message(str(e))
+    def screen_recorder_command(self):
+        cmd=self.main_window.settings.get("screen_recorder") or DEFAULT_SCREEN_RECORDER
+        args=shlex.split(cmd)
+        # SimpleScreenRecorder keeps its --logfile option; other applications are started as typed
+        if args and os.path.basename(args[0])=="simplescreenrecorder" and "--logfile" not in args:
+            cmd+=" --logfile"
+        return cmd
     def open_options(self,button):
         self.main_window.open_options(self)
-    def parent_message(self,msg): pass
+    def parent_message(self,msg):
+        md=Gtk.MessageDialog(transient_for=self,flags=0,message_type=Gtk.MessageType.ERROR,buttons=Gtk.ButtonsType.OK,text=msg); md.run(); md.destroy()
 
 class MainWindow(Gtk.Window):
     def __init__(self):
@@ -346,9 +373,9 @@ class MainWindow(Gtk.Window):
         root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6); self.add(root)
         toolbar=Gtk.Box(spacing=6); toolbar.set_margin_start(8); toolbar.set_margin_end(8)
         root.pack_start(toolbar,False,False,6)
-        add=Gtk.Button(label=_("＋ Add")); add.connect("clicked",self.add_game); toolbar.pack_start(add,False,False,0)
-        edit=Gtk.Button(label=_("Modify")); edit.connect("clicked",self.edit_game); toolbar.pack_start(edit,False,False,0)
-        delete=Gtk.Button(label=_("Remove")); delete.connect("clicked",self.delete_game); toolbar.pack_start(delete,False,False,0)
+        add=_icon_button(["list-add","gtk-add"],_("＋ Add").lstrip("＋ "),self.add_game); toolbar.pack_start(add,False,False,0)
+        edit=_icon_button(["document-edit","accessories-text-editor","gtk-edit"],_("Modify"),self.edit_game); toolbar.pack_start(edit,False,False,0)
+        delete=_icon_button(["user-trash","edit-delete","list-remove"],_("Remove"),self.delete_game); toolbar.pack_start(delete,False,False,0)
         wine=Gtk.Button(); wine.set_image(Gtk.Image.new_from_icon_name("preferences-system" if Gtk.IconTheme.get_default().has_icon("preferences-system") else "emblem-system",Gtk.IconSize.BUTTON)); wine.set_tooltip_text(_("Tools")); wine.connect("clicked",lambda *_:SettingsDialog(self).run()); toolbar.pack_end(wine,False,False,0)
         self.view_list=Gtk.Button(); self.view_list.set_image(Gtk.Image.new_from_icon_name("view-list",Gtk.IconSize.BUTTON)); self.view_list.set_tooltip_text(_("List view")); self.view_list.connect("clicked",lambda *_:self.set_view("list")); toolbar.pack_end(self.view_list,False,False,0)
         self.view_grid=Gtk.Button(); self.view_grid.set_image(Gtk.Image.new_from_icon_name("view-grid",Gtk.IconSize.BUTTON)); self.view_grid.set_tooltip_text(_("Grid view")); self.view_grid.connect("clicked",lambda *_:self.set_view("grid")); toolbar.pack_end(self.view_grid,False,False,0)
