@@ -1,5 +1,27 @@
 UNIVERSAL GAME LAUNCHER
 
+1.9.8
+
+Fix:419, 477, 484: DeprecationWarning: Gtk.Alignment.new is deprecated.
+
+Fix:385, 513, 537: PyGTKDeprecationWarning: The keyword(s) "message_format" have been deprecated in favor of "text" respectively.
+
+Fix:296: PyGTKDeprecationWarning: The "buttons" argument must be a Gtk.ButtonsType enum value. Please use the "add_buttons" method for adding buttons.
+
+Added languages support : FR
+Internal keys fixed: Sorting previously used the displayed text to select the column, which would have caused issues in other languages. It now uses the position in the list (SORT_KEYS).
+
+Renamed to args the three methods add_game, edit_game, and delete_game were receiving an argument named _, which would have overridden the translation function.
+
+Fix: an unnamed game is now displayed as “Untitled” everywhere, including in the list view, where the name had previously remained blank.
+
+
+1.9.7
+
+Added an "About" section in "Options" menu
+Added "Check for updates" button
+
+
 1.9.6
 
 Rename the application to Universal Game Launcher

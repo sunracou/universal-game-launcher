@@ -20,8 +20,8 @@ sudo apt install python3 python3-gi gir1.2-gtk-3.0
 ## Install
 
 ```bash
-tar -xvf universal-game-launcher_linux_1.9.6-en.tar.gz
-cd universal-game-launcher_linux_1.9.6-en
+tar -xvf universal-game-launcher_linux_1.9.8.tar.gz
+cd universal-game-launcher_linux_1.9.8
 chmod +x install.sh
 ./install.sh
 ```
@@ -39,8 +39,8 @@ The settings are stored in `~/.config/ugl/settings.json`
 ## Uninstall
 
 ```bash
-tar -xvf universal-game-launcher_linux_1.9.6-en.tar.gz
-cd universal-game-launcher_linux_1.9.6-en
+tar -xvf universal-game-launcher_linux_1.9.8.tar.gz
+cd universal-game-launcher_linux_1.9.8
 chmod +x uninstall.sh
 ./uninstall.sh
 ```
